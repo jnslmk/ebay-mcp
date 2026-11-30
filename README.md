@@ -22,7 +22,7 @@ bot-detection fragility.
 | Tool | What it does |
 |------|--------------|
 | `search_ebay` | Search by keyword with optional `min_price`/`max_price` (or a raw price filter via `filter_expr` — not both) plus condition, buying option and seller-country filters, and sort. Returns listing summaries + `item_id`s. `query` is ANDed against the listing title only, so it wants 2-4 short product keywords, not a sentence — a zero-result response explains why and may already include one narrowed retry (which preserves any price filter). |
-| `get_item_details` | Full record for one `item_id`: description, item specifics, images, shipping options, return terms, seller. |
+| `get_item_details` | Full record for one `item_id`: description (plain text, capped), item specifics, images, shipping options, return terms, seller. |
 
 ## Configuration
 
@@ -35,6 +35,7 @@ Set an eBay Developer keyset (free — <https://developer.ebay.com/my/keys>):
 | `EBAY_MARKETPLACE` | `EBAY_DE` | Marketplace: `EBAY_DE`, `EBAY_US`, `EBAY_GB`, … |
 | `EBAY_ENV` | `sandbox` | `sandbox` or `production` |
 | `EBAY_RETRY_CAP` | `8` | Upper bound (seconds) on retry sleeps, including a server-sent `Retry-After` |
+| `EBAY_DESCRIPTION_MAX_CHARS` | `6000` | Cap on `get_item_details`' description, which is the seller HTML reduced to plain text; `description_truncated` says when it was cut |
 | `MCP_TRANSPORT` | `http` | `http` (streamable-HTTP) or `stdio` |
 | `MCP_HOST` / `MCP_PORT` / `MCP_PATH` | `0.0.0.0` / `8000` / `/mcp` | HTTP bind |
 

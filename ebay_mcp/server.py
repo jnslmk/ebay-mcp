@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from html import unescape
 from html.parser import HTMLParser
 from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any, Optional
@@ -261,17 +262,12 @@ def _price_currency() -> str:
         ) from None
 
 
-# Matches a `price` filter *key* right at the start of filter_expr or right
-# after a comma — not "priceCurrency", whose extra characters between "price"
-# and ":" fail the \s*: requirement immediately after "price". This is the
-# substring trap called out in the task: a filter_expr that only sets
-# priceCurrency (no range) must NOT be treated as a pre-existing price filter
-# by *this* regex — _PRICE_CURRENCY_FILTER_RE below is what catches that case.
 # Sellers' descriptions are their full HTML storefront templates (navigation,
 # banners, inline CSS/JS): a single listing measured 56K characters, enough to
 # blow an MCP client's tool-result limit on its own. Hand the model the text,
-# capped; the listing URL has the rest.
+# capped (the cap includes the trailing ellipsis); the listing URL has the rest.
 DESCRIPTION_MAX_CHARS = int(os.getenv("EBAY_DESCRIPTION_MAX_CHARS", "6000"))
+_ELLIPSIS = " …"
 
 
 class _TextExtractor(HTMLParser):
@@ -279,27 +275,40 @@ class _TextExtractor(HTMLParser):
     _BREAK = frozenset(
         {"br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul"}
     )
+    # Table cells end with a separator, so a spec row reads "Zustand: Gebraucht"
+    # style ("Zustand | Gebraucht") instead of running together.
+    _CELL = frozenset({"td", "th"})
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
-        self._skip_depth = 0
+        self.skip_depth = 0
 
     def handle_starttag(self, tag: str, attrs: Any) -> None:
         if tag in self._SKIP:
-            self._skip_depth += 1
+            self.skip_depth += 1
         elif tag in self._BREAK:
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in self._SKIP and self._skip_depth:
-            self._skip_depth -= 1
+        if tag in self._SKIP and self.skip_depth:
+            self.skip_depth -= 1
         elif tag in self._BREAK:
             self.parts.append("\n")
+        elif tag in self._CELL:
+            self.parts.append(" | ")
 
     def handle_data(self, data: str) -> None:
-        if not self._skip_depth:
+        if not self.skip_depth:
             self.parts.append(data)
+
+
+def _normalise_lines(raw: str) -> str:
+    lines = (
+        re.sub(r"[ \t\r\f\v\xa0]+", " ", line).strip(" |")
+        for line in raw.split("\n")
+    )
+    return "\n".join(line for line in lines if line)
 
 
 def _description_text(html: Optional[str]) -> tuple[Optional[str], bool]:
@@ -309,13 +318,24 @@ def _description_text(html: Optional[str]) -> tuple[Optional[str], bool]:
     parser = _TextExtractor()
     parser.feed(html)
     parser.close()
-    lines = (re.sub(r"[ \t\r\f\v\xa0]+", " ", line).strip() for line in "".join(parser.parts).split("\n"))
-    text = "\n".join(line for line in lines if line)
+    text = _normalise_lines("".join(parser.parts))
+    if parser.skip_depth:
+        # An unterminated <style>/<script> swallowed the rest of the markup;
+        # fall back to a plain tag strip rather than dropping the text after it.
+        stripped = re.sub(r"(?is)<(script|style)\b[^>]*>", "\n", html)
+        text = _normalise_lines(unescape(re.sub(r"<[^>]+>", "\n", stripped)))
     if len(text) <= DESCRIPTION_MAX_CHARS:
         return text, False
-    return text[:DESCRIPTION_MAX_CHARS].rstrip() + " …", True
+    keep = max(DESCRIPTION_MAX_CHARS - len(_ELLIPSIS), 0)
+    return text[:keep].rstrip() + _ELLIPSIS, True
 
 
+# Matches a `price` filter *key* right at the start of filter_expr or right
+# after a comma — not "priceCurrency", whose extra characters between "price"
+# and ":" fail the \s*: requirement immediately after "price". This is the
+# substring trap called out in the task: a filter_expr that only sets
+# priceCurrency (no range) must NOT be treated as a pre-existing price filter
+# by *this* regex — _PRICE_CURRENCY_FILTER_RE below is what catches that case.
 _PRICE_FILTER_RE = re.compile(r"(?i)(?:^|,)\s*price\s*:")
 
 # Matches a `priceCurrency` filter *key*, same anchoring as _PRICE_FILTER_RE.
