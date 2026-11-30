@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.6](https://github.com/jnslmk/ebay-mcp/compare/v0.1.5...v0.1.6) (2026-11-30)
+
+
+### Bug Fixes
+
+* **details:** strip script/style content on the malformed-HTML fallback path ([cdfaab4](https://github.com/jnslmk/ebay-mcp/commit/cdfaab43391636b690824a59f98bfef938a09f39))
+* **details:** strip script/style content on the malformed-HTML fallback path ([c5fc03f](https://github.com/jnslmk/ebay-mcp/commit/c5fc03f1c7ce4d096083b95523a13fc4d4cbf78d))
+
 ## [0.1.5](https://github.com/jnslmk/ebay-mcp/compare/v0.1.4...v0.1.5) (2026-11-30)
 
 
