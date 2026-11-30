@@ -320,10 +320,21 @@ def _description_text(html: Optional[str]) -> tuple[Optional[str], bool]:
     parser.close()
     text = _normalise_lines("".join(parser.parts))
     if parser.skip_depth:
-        # An unterminated <style>/<script> swallowed the rest of the markup;
-        # fall back to a plain tag strip rather than dropping the text after it.
-        stripped = re.sub(r"(?is)<(script|style)\b[^>]*>", "\n", html)
-        text = _normalise_lines(unescape(re.sub(r"<[^>]+>", "\n", stripped)))
+        # An unterminated skip tag swallowed the rest of the markup; fall
+        # back to a tag strip that also drops script/style content (closed
+        # blocks fully, an unclosed tag plus its immediate text run up to
+        # the next '<'), rather than leaking CSS/JS into the description.
+        no_closed = re.sub(
+            r"(?is)<(script|style|noscript|template|head)\b[^>]*>.*?</\1\s*>",
+            "\n",
+            html,
+        )
+        no_unclosed = re.sub(
+            r"(?is)<(script|style|noscript|template|head)\b[^>]*>[^<]*",
+            "\n",
+            no_closed,
+        )
+        text = _normalise_lines(unescape(re.sub(r"<[^>]+>", "\n", no_unclosed)))
     if len(text) <= DESCRIPTION_MAX_CHARS:
         return text, False
     keep = max(DESCRIPTION_MAX_CHARS - len(_ELLIPSIS), 0)
