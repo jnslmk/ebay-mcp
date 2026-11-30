@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/jnslmk/ebay-mcp/compare/v0.1.4...v0.1.5) (2026-11-30)
+
+
+### Bug Fixes
+
+* **details:** keep table cells apart and the description within its cap ([8d9afca](https://github.com/jnslmk/ebay-mcp/commit/8d9afca9c4248fd8ea49ed82d1d38d5f49362ac1))
+
 ## [0.1.4](https://github.com/jnslmk/ebay-mcp/compare/v0.1.3...v0.1.4) (2026-11-30)
 
 
