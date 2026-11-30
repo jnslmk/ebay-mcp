@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/jnslmk/ebay-mcp/compare/v0.1.3...v0.1.4) (2026-11-30)
+
+
+### Bug Fixes
+
+* **details:** return the seller description as capped plain text ([e9864ab](https://github.com/jnslmk/ebay-mcp/commit/e9864abc00479c33d52a67b2078f176410bfe32b))
+
 ## [0.1.3](https://github.com/jnslmk/ebay-mcp/compare/v0.1.2...v0.1.3) (2026-09-20)
 
 
