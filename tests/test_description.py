@@ -20,6 +20,23 @@ class DescriptionTextTests(unittest.TestCase):
         self.assertIn("Hallo", text)
         self.assertIn("Welt", text)
 
+    def test_unterminated_style_does_not_leak_css(self) -> None:
+        text, _ = server._description_text("<p>Hallo</p><style>.x{color:red}<p>Welt</p>")
+        self.assertNotIn(".x{color:red}", text)
+
+    def test_unterminated_script_does_not_leak_js(self) -> None:
+        text, _ = server._description_text("<p>Hallo</p><script>alert(1)<p>Welt</p>")
+        self.assertIn("Welt", text)
+        self.assertNotIn("alert(1)", text)
+
+    def test_closed_blocks_stripped_on_the_fallback_path(self) -> None:
+        html = "<p>Hallo</p><style>.a{color:blue}</style><style>.unclosed<p>Welt</p>"
+        text, _ = server._description_text(html)
+        self.assertIn("Hallo", text)
+        self.assertIn("Welt", text)
+        self.assertNotIn(".a{color:blue}", text)
+        self.assertNotIn(".unclosed", text)
+
     def test_cap_includes_the_ellipsis(self) -> None:
         with patch.object(server, "DESCRIPTION_MAX_CHARS", 20):
             text, cut = server._description_text("<p>" + "x" * 100 + "</p>")
