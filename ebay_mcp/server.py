@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from html.parser import HTMLParser
 from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any, Optional
 
@@ -266,6 +267,55 @@ def _price_currency() -> str:
 # substring trap called out in the task: a filter_expr that only sets
 # priceCurrency (no range) must NOT be treated as a pre-existing price filter
 # by *this* regex — _PRICE_CURRENCY_FILTER_RE below is what catches that case.
+# Sellers' descriptions are their full HTML storefront templates (navigation,
+# banners, inline CSS/JS): a single listing measured 56K characters, enough to
+# blow an MCP client's tool-result limit on its own. Hand the model the text,
+# capped; the listing URL has the rest.
+DESCRIPTION_MAX_CHARS = int(os.getenv("EBAY_DESCRIPTION_MAX_CHARS", "6000"))
+
+
+class _TextExtractor(HTMLParser):
+    _SKIP = frozenset({"script", "style", "noscript", "head", "template"})
+    _BREAK = frozenset(
+        {"br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul"}
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: Any) -> None:
+        if tag in self._SKIP:
+            self._skip_depth += 1
+        elif tag in self._BREAK:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._SKIP and self._skip_depth:
+            self._skip_depth -= 1
+        elif tag in self._BREAK:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip_depth:
+            self.parts.append(data)
+
+
+def _description_text(html: Optional[str]) -> tuple[Optional[str], bool]:
+    """Seller description HTML as plain text, capped; returns (text, truncated)."""
+    if not html:
+        return html, False
+    parser = _TextExtractor()
+    parser.feed(html)
+    parser.close()
+    lines = (re.sub(r"[ \t\r\f\v\xa0]+", " ", line).strip() for line in "".join(parser.parts).split("\n"))
+    text = "\n".join(line for line in lines if line)
+    if len(text) <= DESCRIPTION_MAX_CHARS:
+        return text, False
+    return text[:DESCRIPTION_MAX_CHARS].rstrip() + " …", True
+
+
 _PRICE_FILTER_RE = re.compile(r"(?i)(?:^|,)\s*price\s*:")
 
 # Matches a `priceCurrency` filter *key*, same anchoring as _PRICE_FILTER_RE.
@@ -544,9 +594,10 @@ def get_item_details(
 ) -> dict[str, Any]:
     """Retrieve the shaped detail record for a single eBay item.
 
-    Use after `search_ebay` surfaces something worth a closer look: full
-    description, item specifics (aspects), all images, shipping options, return
-    policy, seller and location.
+    Use after `search_ebay` surfaces something worth a closer look: the
+    seller's description (as plain text, capped — `description_truncated`
+    says when the listing URL holds more), item specifics (aspects), all
+    images, shipping options, return policy, seller and location.
     """
     # No `raw` key: the dict below already surfaces every field an agent
     # realistically acts on (description, aspects, images, shipping, returns,
@@ -590,6 +641,7 @@ def get_item_details(
         )
 
     return_terms = raw.get("returnTerms") or {}
+    description, description_truncated = _description_text(raw.get("description"))
 
     return {
         "environment": ENV,
@@ -599,7 +651,8 @@ def get_item_details(
         "title": raw.get("title"),
         "subtitle": raw.get("subtitle"),
         "short_description": raw.get("shortDescription"),
-        "description": raw.get("description"),
+        "description": description,
+        "description_truncated": description_truncated,
         "price": price.get("value"),
         "currency": price.get("currency"),
         "condition": raw.get("condition"),
